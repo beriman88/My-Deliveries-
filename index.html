@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="משלוחים">
+<title>יומן משלוחים</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#14213d;--mute:#5c6678;--line:#d5dbe3;--go:#ffb000;--on:#14213d;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10151f;--card:#1a2231;--ink:#eef1f6;--mute:#9da8ba;--line:#303b4f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10151f;--card:#1a2231;--ink:#eef1f6;--mute:#9da8ba;--line:#303b4f}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1{font-size:1.25rem;margin:.2rem 0 .8rem}h2{font-size:1.05rem;margin:1.4rem 0 .5rem}
+button,input{font:inherit;color:inherit;border-radius:.6rem;border:1px solid var(--line);background:var(--card);padding:.65rem;min-width:0}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--go);outline-offset:1px}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem}
+#tabs [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hero{border-inline-start:.5rem solid var(--go);padding:.3rem .9rem;margin:1rem 0}
+.hero b{display:block;font-size:3rem;line-height:1.1}
+dl{display:grid;grid-template-columns:1fr auto;gap:.35rem;margin:0}dt{color:var(--mute)}dd{margin:0;font-weight:500}
+form{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+label{display:grid;font-size:.85rem;color:var(--mute);min-width:0}input{color:var(--ink);width:100%}
+.wide{grid-column:1/-1}
+#save{background:var(--go);color:var(--on);border:0;font-weight:700;padding:.9rem}
+#save:disabled{opacity:.5}
+li{display:flex;justify-content:space-between;gap:.6rem;align-items:center;background:var(--card);border-radius:.6rem;padding:.6rem .8rem;margin-bottom:.4rem}
+ul{list-style:none;padding:0}small{display:block;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>יומן משלוחים</h1>
+<div id="tabs"></div>
+<div class="hero">רווח נקי<b id="net">₪0</b></div>
+<dl id="stats"></dl>
+<h2>הוספת משמרת</h2>
+<form id="f">
+<label class="wide">תאריך<input type="date" name="date" required></label>
+<label>שעות<input type="number" name="hours" min="0.1" max="24" step="any" inputmode="decimal" required></label>
+<label>משלוחים<input type="number" name="orders" min="0" step="1" inputmode="numeric" required></label>
+<label>שכר (₪)<input type="number" name="pay" min="0" step="any" inputmode="decimal" required></label>
+<label>טיפים (₪)<input type="number" name="tips" min="0" step="any" inputmode="decimal"></label>
+<label>קילומטרים<input type="number" name="km" min="0" step="any" inputmode="decimal"></label>
+<label>הוצאות, כמו דלק (₪)<input type="number" name="cost" min="0" step="any" inputmode="decimal"></label>
+<button id="save" class="wide" disabled>שמירת משמרת</button>
+</form>
+<small id="msg" role="status">טוען נתונים…</small>
+<h2>גיבוי</h2>
+<button id="exp" type="button">שמירת קובץ גיבוי</button>
+<label>שחזור מקובץ גיבוי<input type="file" id="imp" accept=".json,application/json"></label>
+<h2>משמרות</h2>
+<ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id), f=$('f'), KEY='shifts';
+let rows=[], col=null, period='week', ready=false;
+const day=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const money=n=>(n<0?'-':'')+'₪'+Math.abs(Math.round(n)).toLocaleString('he-IL');
+const net=r=>r.pay+r.tips-r.cost;
+f.date.value=day(new Date());
+function inPeriod(r){
+ const n=new Date(), t=day(n);
+ if(period==='day')return r.date===t;
+ if(period==='month')return r.date.slice(0,7)===t.slice(0,7);
+ if(period==='week'){n.setDate(n.getDate()-n.getDay());const a=day(n);n.setDate(n.getDate()+6);return r.date>=a&&r.date<=day(n)}
+ return true;
+}
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function render(){
+ $('tabs').replaceChildren(...[['day','היום'],['week','השבוע'],['month','החודש'],['all','הכול']].map(([k,t])=>{
+  const b=el('button',t);b.setAttribute('aria-pressed',k===period);b.onclick=()=>{period=k;render()};return b}));
+ const list=rows.filter(inPeriod).sort((a,b)=>b.date.localeCompare(a.date));
+ const s=k=>list.reduce((x,r)=>x+r[k],0), total=list.reduce((x,r)=>x+net(r),0), h=s('hours'), o=s('orders');
+ $('net').textContent=money(total);
+ $('stats').replaceChildren(...[['רווח לשעה',h?money(total/h):'—'],['רווח למשלוח',o?money(total/o):'—'],['שעות',+h.toFixed(1)],['משלוחים',o],['טיפים',money(s('tips'))],['קילומטרים',+s('km').toFixed(1)],['הוצאות',money(s('cost'))]].flatMap(([a,b])=>[el('dt',a),el('dd',b)]));
+ $('list').replaceChildren(...list.map(r=>{
+  const li=el('li',''), d=el('div',r.date.split('-').reverse().join('.')+', '+money(net(r))), b=el('button','מחיקה');
+  d.append(el('small',r.hours+' שעות, '+r.orders+' משלוחים'));
+  b.onclick=()=>{if(b.dataset.sure)remove(r.id);else{b.dataset.sure=1;b.textContent='למחוק?'}};
+  li.append(d,b);return li}));
+ if(!list.length)$('list').append(el('li',ready?'אין עדיין משמרות בתקופה הזו. אפשר להוסיף למעלה.':'טוען…'));
+}
+function storeLocal(next){try{localStorage.setItem(KEY,JSON.stringify(next));rows=next;return true}catch(e){return false}}
+async function remove(id){
+ try{if(col)await col.doc(id).delete();else if(!storeLocal(rows.filter(r=>r.id!==id)))throw 0;$('msg').textContent='המשמרת נמחקה';}
+ catch(e){$('msg').textContent='המחיקה נכשלה. כדאי לנסות שוב.'}
+ render();
+}
+f.onsubmit=async e=>{
+ e.preventDefault();
+ const r={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:f.date.value};
+ for(const k of ['hours','orders','pay','tips','km','cost'])r[k]=Number(f[k].value)||0;
+ $('save').disabled=true;
+ try{
+  if(col)await col.doc(r.id).set(r);else if(!storeLocal([...rows,r]))throw 0;
+  f.reset();f.date.value=r.date;$('msg').textContent='המשמרת נשמרה';
+ }catch(x){$('msg').textContent='השמירה נכשלה. הפרטים נשארו בטופס, אפשר לנסות שוב.'}
+ $('save').disabled=false;render();
+};
+function start(){ready=true;$('save').disabled=false;render()}
+try{rows=JSON.parse(localStorage.getItem(KEY))||[];start();$('msg').textContent=''}
+catch(e){$('msg').textContent='לא הצלחנו לקרוא את הנתונים. השמירה מושבתת כדי לא לדרוס אותם.'}
+$('exp').onclick=async()=>{
+ const file=new File([JSON.stringify(rows)],'shifts-backup-'+day(new Date())+'.json',{type:'application/json'});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();
+};
+$('imp').onchange=async e=>{
+ try{
+  const data=JSON.parse(await e.target.files[0].text());
+  const ok=r=>r&&typeof r.id==='string'&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&['hours','orders','pay','tips','km','cost'].every(k=>Number.isFinite(r[k]));
+  if(!ready||!Array.isArray(data)||!data.every(ok))throw 0;
+  const all=new Map([...rows,...data].map(r=>[r.id,r]));
+  if(!storeLocal([...all.values()]))throw 0;
+  $('msg').textContent='הגיבוי שוחזר';render();
+ }catch(x){$('msg').textContent='השחזור נכשל. צריך לבחור קובץ גיבוי של האפליקציה.'}
+ e.target.value='';
+};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();
+</script>
+</body>
+</html>

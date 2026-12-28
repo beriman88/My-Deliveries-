@@ -1,0 +1,1 @@
+{"name": "יומן משלוחים", "short_name": "משלוחים", "start_url": "./", "display": "standalone", "dir": "rtl", "lang": "he", "background_color": "#eef1f4", "theme_color": "#eef1f4", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
